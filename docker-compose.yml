@@ -1,0 +1,12 @@
+services:
+  techhelper:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"      # localhost only: API keys live in providers.json
+    volumes:
+      - ./providers.json:/app/providers.json
+      - ./data:/app/data
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

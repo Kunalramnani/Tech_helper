@@ -1,0 +1,13 @@
+[
+  {
+    "id": "anthropic",
+    "name": "Anthropic",
+    "base_url": "https://api.anthropic.com/v1",
+    "api_key": "env:ANTHROPIC_API_KEY",
+    "models": [
+      {"id": "claude-haiku-5-5",  "tier": "fast",     "vision": true},
+      {"id": "claude-sonnet-5-5", "tier": "balanced", "vision": true},
+      {"id": "claude-opus-5-5",   "tier": "deep",     "vision": true}
+    ]
+  }
+]

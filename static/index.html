@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TechHelper AI</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--text:#1c2330;--muted:#6b7587;--line:#e2e6ec;--accent:#3b6cf6;--ok:#1f9d55;--err:#d64545;--user:#e8efff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f131a;--panel:#171c26;--text:#e6e9ef;--muted:#8d97a8;--line:#272f3d;--accent:#6e93ff;--ok:#4cc27f;--err:#ff7a7a;--user:#1e2a4a}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:grid;grid-template-columns:1fr 360px}
+@media(max-width:860px){body{grid-template-columns:1fr;height:auto}#dash{border-left:0;border-top:1px solid var(--line)}}
+#chat{display:flex;flex-direction:column;height:100vh;min-width:0}
+header{padding:14px 18px;border-bottom:1px solid var(--line);background:var(--panel);font-weight:600}
+header small{color:var(--muted);font-weight:400;margin-left:8px}
+#msgs{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:760px;padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word;background:var(--panel);border:1px solid var(--line)}
+.m.user{align-self:flex-end;background:var(--user)}
+.m video,.m img{max-width:100%;border-radius:8px;margin-top:6px;display:block}
+.m a{color:var(--accent)}
+#bar{border-top:1px solid var(--line);background:var(--panel);padding:12px 18px}
+#chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px}
+#row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;max-height:160px}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
+button.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+#dash{border-left:1px solid var(--line);background:var(--panel);overflow:auto;height:100vh;padding:16px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.kv{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0}.kv span:first-child{color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--bg);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+.step{font-size:14px;padding:2px 0}.step.done{color:var(--ok)}.step.err{color:var(--err)}
+.muted{color:var(--muted);font-size:13px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);width:min(520px,94vw)}
+dialog input,dialog textarea{width:100%;margin:4px 0 10px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+.prov{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:4px 0;gap:6px}
+.prov button{padding:2px 8px;font-size:12px}
+</style>
+<link rel="stylesheet" href="/static/theme.css">
+</head>
+<body>
+<section id="chat">
+  <header>TechHelper AI <small>auto-selects the best model for each task</small></header>
+  <div id="msgs"><div class="m">Hi! Tell me what you need. You can attach videos, images or text files. Try: <i>"Remove the silent parts from this video and give me an EDL for Premiere"</i>.<br><br>First time? Click <b>Add provider</b> on the right and enter a base URL, API key and model names.</div></div>
+  <div id="bar">
+    <div id="chips"></div>
+    <div id="row">
+      <button class="ghost" id="attach" title="Attach files">📎</button>
+      <input type="file" id="file" multiple hidden>
+      <textarea id="input" rows="1" placeholder="Message TechHelper… (Enter to send, Shift+Enter for new line)"></textarea>
+      <button id="send">Send</button>
+    </div>
+  </div>
+</section>
+
+<aside id="dash">
+  <div class="card"><h3>Routing decision</h3><div id="route" class="muted">Waiting for a task…</div></div>
+  <div class="card"><h3>Workflow progress</h3><div class="bar"><i id="pbar"></i></div><div id="planlist" class="muted">No plan yet.</div><div id="toollog" style="margin-top:6px"></div></div>
+  <div class="card"><h3>Outputs</h3><div id="outs" class="muted">None yet.</div></div>
+  <div class="card"><h3>Providers &amp; models</h3><div id="provs" class="muted">Loading…</div><br><button class="ghost" id="addp">Add provider</button></div>
+</aside>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Add provider</h3>
+  <label>Name<input id="p_name" placeholder="OpenAI / OmniRoute / Groq …"></label>
+  <label>Base URL (OpenAI-compatible)<input id="p_url" placeholder="https://api.openai.com/v1"></label>
+  <label>API key<input id="p_key" type="password" placeholder="sk-…  (or env:MY_KEY_NAME)"></label>
+  <label>Models, one per line: <code>model_id | tier | vision</code><textarea id="p_models" rows="5" placeholder="gpt-4o-mini | fast | vision&#10;gpt-4o | balanced | vision&#10;o3 | deep"></textarea></label>
+  <div class="muted">tier = fast, balanced or deep. Add "vision" if the model accepts images.</div><br>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="p_cancel">Cancel</button><button id="p_save">Save</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let pending=[], history=[], busy=false, plan=[], doneSet=new Set();
+
+function addMsg(html,cls=''){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=html;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
+function renderChips(){$('chips').innerHTML=pending.map((a,i)=>`<span class="chip">${a.kind==='video'?'🎬':a.kind==='image'?'🖼️':'📄'} ${esc(a.name)} <a href="#" data-i="${i}" style="text-decoration:none">✕</a></span>`).join('')}
+$('chips').onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){e.preventDefault();pending.splice(i,1);renderChips()}};
+$('attach').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  for(const f of e.target.files){
+    const fd=new FormData();fd.append('file',f);
+    const chip=document.createElement('span');chip.className='chip';chip.textContent='Uploading '+f.name+'…';$('chips').appendChild(chip);
+    try{const r=await fetch('/api/upload',{method:'POST',body:fd});pending.push(await r.json())}catch(err){alert('Upload failed')}
+  }
+  e.target.value='';renderChips();
+};
+function renderSteps(){
+  const ul=plan.map((s,i)=>`<div class="step ${doneSet.has(i+1)?'done':''}">${doneSet.has(i+1)?'✔':'○'} ${esc(s)}</div>`).join('');
+  $('planlist').innerHTML=ul||'No plan yet.';
+  $('pbar').style.width=plan.length?(100*doneSet.size/plan.length)+'%':'0';
+}
+function toolLine(name,status){
+  const el=document.createElement('div');el.className='step '+(status==='error'?'err':status==='done'?'done':'');
+  el.textContent=(status==='running'?'⏳ ':status==='done'?'✔ ':'✖ ')+'tool: '+name;$('toollog').appendChild(el);
+}
+function handle(ev,state){
+  if(ev.type==='route'){
+    $('route').innerHTML=`<div class="kv"><span>Task</span><span>${esc(ev.task_type)}</span></div><div class="kv"><span>Tier</span><span>${esc(ev.tier)}</span></div><div class="kv"><span>Vision</span><span>${ev.vision?'yes':'no'}</span></div><div class="kv"><span>Decided by</span><span>${esc(ev.source)}</span></div><div class="muted">Why: ${esc(ev.reason||'')}${ev.note?'<br>⚠ '+esc(ev.note):''}</div>`;
+    plan=[];doneSet=new Set();$('planlist').textContent='No plan yet.';$('toollog').innerHTML='';$('pbar').style.width='0';$('outs').textContent='None yet.';state.outs=0;
+  }else if(ev.type==='model'){
+    $('route').insertAdjacentHTML('beforeend',`<div class="kv" style="margin-top:6px"><span>Model</span><span><b>${esc(ev.model)}</b> · ${esc(ev.provider)}</span></div>`);
+  }else if(ev.type==='fallback'){
+    $('route').insertAdjacentHTML('beforeend',`<div class="step err">↪ ${esc(ev.model)} failed, trying next: ${esc(ev.error)}</div>`);
+  }else if(ev.type==='note'){$('route').insertAdjacentHTML('beforeend','<div class="muted">↻ '+esc(ev.text)+'</div>')}
+  else if(ev.type==='plan'){plan=ev.steps;renderSteps()}
+  else if(ev.type==='progress'){doneSet.add(ev.done);renderSteps()}
+  else if(ev.type==='tool'){if(ev.status!=='running'&&!['plan','mark_done'].includes(ev.name))toolLine(ev.name,ev.status)}
+  else if(ev.type==='output'){
+    if(!state.outs){$('outs').innerHTML='';state.outs=1}
+    $('outs').insertAdjacentHTML('beforeend',`<div><a href="${ev.url}" target="_blank" download>${esc(ev.name)}</a></div>`);
+    state.msg.insertAdjacentHTML('beforeend',ev.kind==='video'?`<video controls src="${ev.url}"></video><a href="${ev.url}" download>Download ${esc(ev.name)}</a>`:`<div>📎 <a href="${ev.url}" download>${esc(ev.name)}</a></div>`);
+  }else if(ev.type==='final'){state.text=ev.text;state.msg.insertAdjacentHTML('afterbegin',esc(ev.text)+'<br>')}
+  else if(ev.type==='error'){state.msg.insertAdjacentHTML('afterbegin','⚠ '+esc(ev.message))}
+  $('msgs').scrollTop=1e9;
+}
+async function send(){
+  const text=$('input').value.trim();if((!text&&!pending.length)||busy)return;
+  busy=true;$('send').disabled=true;
+  const atts=pending;pending=[];renderChips();$('input').value='';
+  addMsg(esc(text)+atts.map(a=>`<br><span class="chip">${a.kind==='video'?'🎬':a.kind==='image'?'🖼️':'📄'} ${esc(a.name)}</span>`).join(''),'user');
+  const state={msg:addMsg('<span class="muted">Thinking…</span>'),text:'',outs:0};state.msg.innerHTML='';
+  try{
+    const res=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text||'(see attachments)',attachments:atts,history})});
+    const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
+    while(true){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(line.trim())handle(JSON.parse(line),state)}}
+  }catch(e){state.msg.textContent='⚠ Request failed: '+e}
+  history.push({role:'user',content:text});if(state.text)history.push({role:'assistant',content:state.text});
+  history=history.slice(-20);busy=false;$('send').disabled=false;$('input').focus();
+}
+$('send').onclick=send;
+$('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
+
+async function loadProviders(){
+  const ps=await (await fetch('/api/providers')).json();
+  $('provs').innerHTML=ps.length?ps.map(p=>`<div class="prov"><span><b>${esc(p.name)}</b><br><span class="muted">${p.models.map(m=>esc((m.id||m)+' ('+(m.tier||'balanced')+')')).join(', ')}</span></span><span><button class="ghost" onclick="testP('${p.id}',this)">Test</button> <button class="ghost" onclick="delP('${p.id}')">✕</button></span></div>`).join(''):'No providers yet. Click “Add provider”.';
+}
+async function testP(id,btn){btn.textContent='…';const r=await (await fetch(`/api/providers/${id}/test`,{method:'POST'})).json();btn.textContent=r.ok?'✔ ok':'✖';alert(r.ok?`Works: ${r.model} replied "${r.reply}"`:`Failed (${r.model}): ${r.error}`);btn.textContent='Test'}
+async function delP(id){if(confirm('Remove this provider?')){await fetch('/api/providers/'+id,{method:'DELETE'});loadProviders()}}
+$('addp').onclick=()=>$('dlg').showModal();$('p_cancel').onclick=()=>$('dlg').close();
+$('p_save').onclick=async()=>{
+  const models=$('p_models').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [id,tier,v]=l.split('|').map(s=>s.trim());return{id,tier:['fast','balanced','deep'].includes(tier)?tier:'balanced',vision:/vision/i.test(l)}});
+  const r=await fetch('/api/providers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('p_name').value,base_url:$('p_url').value,api_key:$('p_key').value,models})});
+  if(!r.ok){alert('Could not save: '+(await r.text()));return}
+  $('dlg').close();loadProviders();
+};
+loadProviders();
+</script>
+</body>
+</html>
